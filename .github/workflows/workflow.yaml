@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-      # TODO 2
+        # TODO 2
         uses: actions/checkout@v4
 
       - name: Setup .NET SDK
@@ -23,11 +23,11 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore dependencies
-      # TODO 3
-        run: dotnet restore src/CompanyProjectsApi/CompanyProjectsApi.csproj
+        # TODO 3
+        run: dotnet restore tests/CompanyProjectsAPI.Tests/CompanyProjectsAPI.Tests.csproj
 
       - name: Run Tests
-      # TODO 4
+        # TODO 4
         run: dotnet test tests/CompanyProjectsAPI.Tests/CompanyProjectsAPI.Tests.csproj --configuration Release --no-restore
 
   publish:
@@ -46,13 +46,13 @@ jobs:
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ secrets.DH_USERNAME }}
           # TODO 7
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          password: ${{ secrets.DH_TOKEN }}
 
       - name: Build and Push Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/project-tasks-image:latest
+          tags: marwaftini/project-tasks-image:latest
