@@ -1,48 +1,94 @@
-var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Xunit;
 
-var app = builder.Build();
+namespace CompanyProjectsAPI.Tests;
 
-app.MapOpenApi();
-app.UseSwaggerUI(options =>
- {
-     options.SwaggerEndpoint(
-         "/openapi/v1.json",
-         "My API V1"
-     );
- });
-
-var tasks = new List<TaskItem>
+public class ProjectsApiTests : IClassFixture<WebApplicationFactory<Program>>
 {
-    new(1, "Configure the Docker Environment", "In Progress", "High"),
-    new(2, "Write the GitHub Actions Workflow", "To Do", "Urgent"),
-    new(3, "Test the DB Persistence", "Done", "Medium")
-};
+    private readonly HttpClient _client;
 
-// Endpoint de santé (Health check)
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "TasksApi", timestamp = DateTime.UtcNow }));
+    public ProjectsApiTests(WebApplicationFactory<Program> factory)
+    {
+        _client = factory.CreateClient();
+    }
 
-// Endpoints API
-app.MapGet("/api/tasks/all", () => Results.Ok(tasks));
+    [Fact]
+    public async Task Get_Health_ReturnsOkAndHealthy()
+    {
+        // Arrange
 
-app.MapGet("/api/tasks/{id:int}", (int id) =>
-{
-    var task = tasks.FirstOrDefault(t => t.Id == id);
-    return task is not null ? Results.Ok(task) : Results.NotFound(new { message = $"Task {id} Not Found" });
-});
+        // Act
+        var response = await _client.GetAsync("/health");
 
-app.MapPost("/api/tasks/create", (TaskItem task) =>
-{
-    var nextId = tasks.Count > 0 ? tasks.Max(t => t.Id) + 1 : 1;
-    var newTask = task with { Id = nextId };
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
-    tasks.Add(newTask);
+    [Fact]
+    public async Task Get_AllTasks_ReturnsSuccess()
+    {
+        // Arrange
 
-    return Results.Created($"/api/tasks/{newTask.Id}", newTask);
-});
+        // Act
+        var response = await _client.GetAsync("/api/tasks/all");
 
-app.Run();
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
-public record TaskItem(int Id, string Title, string Status, string Priority);
-public partial class Program { }
+    [Fact]
+    public async Task Get_TaskById_ExistingId_ReturnsOkAndTask()
+    {
+        // Arrange
+        var taskId = 1;
+
+        // Act
+        var response = await _client.GetAsync($"/api/tasks/{taskId}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var fetchedTask = await response.Content.ReadFromJsonAsync<TaskItem>();
+        Assert.NotNull(fetchedTask);
+        Assert.Equal(taskId, fetchedTask.Id);
+        Assert.Equal("Configure the Docker Environment", fetchedTask.Title);
+    }
+
+    [Fact]
+    public async Task Get_TaskById_NonExistingId_ReturnsNotFound()
+    {
+        // Arrange
+        var nonExistingId = 99999;
+
+        // Act
+        var response = await _client.GetAsync($"/api/tasks/{nonExistingId}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_Task_ReturnsCreatedAndValidTask()
+    {
+        // Arrange
+        var taskToCreate = new TaskItem(0, "Write Integration Tests", "In Progress", "High");
+
+        // Act
+        var response = await _client.PostAsJsonAsync("/api/tasks/create", taskToCreate);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(response.Headers.Location);
+
+        var createdTask = await response.Content.ReadFromJsonAsync<TaskItem>();
+        Assert.NotNull(createdTask);
+        Assert.True(createdTask.Id > 0);
+        Assert.Equal(taskToCreate.Title, createdTask.Title);
+        Assert.Equal(taskToCreate.Status, createdTask.Status);
+        Assert.Equal(taskToCreate.Priority, createdTask.Priority);
+        Assert.Equal($"/api/tasks/{createdTask.Id}", response.Headers.Location.OriginalString);
+    }
+}
